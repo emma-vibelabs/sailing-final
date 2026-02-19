@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hellas Seilruter — April 2026</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root {
+  --bg: #f7f5f2;
+  --card: #ffffff;
+  --text: #1a1a1a;
+  --text2: #6b6560;
+  --text3: #9b9590;
+  --border: #e8e4e0;
+  --accent: #2d2926;
+  --serif: 'Instrument Serif', Georgia, serif;
+  --sans: 'DM Sans', -apple-system, sans-serif;
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+  --shadow-lg: 0 4px 12px rgba(0,0,0,0.08), 0 2px 4px rgba(0,0,0,0.04);
+  --panel-w: 420px;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--sans); background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; overflow: hidden; height: 100vh; }
+
+/* ── Entry Screen ── */
+.entry { position: fixed; inset: 0; z-index: 1000; background: var(--bg); display: flex; align-items: center; justify-content: center; transition: opacity 0.5s var(--ease), transform 0.5s var(--ease); }
+.entry.hidden { opacity: 0; pointer-events: none; transform: translateY(-20px); }
+.entry-box { text-align: center; max-width: 440px; padding: 2rem; animation: fadeUp 0.6s var(--ease) both; }
+.entry-eyebrow { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 3px; color: var(--text3); margin-bottom: 1rem; }
+.entry-title { font-family: var(--serif); font-size: 2.8rem; font-weight: 400; line-height: 1.1; margin-bottom: 0.5rem; }
+.entry-title em { font-style: italic; }
+.entry-divider { width: 60px; height: 1px; background: var(--border); margin: 1.2rem auto; }
+.entry-desc { font-size: 0.92rem; color: var(--text2); line-height: 1.6; margin-bottom: 2rem; }
+.entry-input { width: 100%; padding: 0.9rem 1.2rem; border: 1px solid var(--border); border-radius: 8px; font-family: var(--sans); font-size: 1rem; background: var(--card); outline: none; transition: border-color 0.2s; }
+.entry-input:focus { border-color: var(--text3); }
+.entry-btn { width: 100%; margin-top: 1rem; padding: 0.9rem; border: none; border-radius: 8px; background: var(--accent); color: white; font-family: var(--sans); font-size: 0.95rem; font-weight: 500; cursor: pointer; opacity: 0.3; pointer-events: none; transition: all 0.3s var(--ease); display: flex; align-items: center; justify-content: center; gap: 0.5rem; }
+.entry-btn.active { opacity: 1; pointer-events: auto; }
+.entry-btn:hover { transform: translateY(-1px); box-shadow: var(--shadow-lg); }
+.entry-btn svg { transition: transform 0.2s; }
+.entry-btn:hover svg { transform: translateX(3px); }
+.entry-foot { font-size: 0.75rem; color: var(--text3); margin-top: 1.5rem; }
+
+/* ── Main Layout ── */
+.app { display: flex; height: 100vh; opacity: 0; transition: opacity 0.5s var(--ease) 0.3s; }
+.app.visible { opacity: 1; }
+.panel { width: var(--panel-w); height: 100vh; overflow-y: auto; background: var(--bg); border-right: 1px solid var(--border); flex-shrink: 0; }
+.map-wrap { flex: 1; position: relative; }
+#map { width: 100%; height: 100%; }
+
+/* ── Panel Header ── */
+.panel-header { padding: 1.2rem 1.5rem; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: rgba(247,245,242,0.92); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); z-index: 10; }
+.panel-header-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.6rem; }
+.panel-logo { font-family: var(--serif); font-size: 1.1rem; }
+.panel-user { font-size: 0.8rem; color: var(--text2); }
+.panel-tabs { display: flex; gap: 0; border-bottom: none; }
+.panel-tab { flex: 1; padding: 0.5rem 0; text-align: center; font-size: 0.82rem; font-weight: 500; color: var(--text3); cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.2s; }
+.panel-tab.active { color: var(--text); border-bottom-color: var(--text); }
+
+/* ── Weather Bar ── */
+.weather-bar { display: flex; gap: 1rem; padding: 0.8rem 1.5rem; background: var(--card); border-bottom: 1px solid var(--border); font-size: 0.75rem; color: var(--text2); }
+.weather-item { display: flex; align-items: center; gap: 0.3rem; }
+.weather-item span { font-weight: 500; color: var(--text); }
+
+/* ── Route Cards ── */
+.routes-list { padding: 1rem; }
+.route-card { background: var(--card); border-radius: 12px; overflow: hidden; margin-bottom: 1rem; box-shadow: var(--shadow); cursor: pointer; transition: all 0.3s var(--ease); border: 2px solid transparent; }
+.route-card:hover { box-shadow: var(--shadow-lg); transform: translateY(-2px); }
+.route-card.selected { border-color: var(--route-color, var(--accent)); }
+.route-card-img { width: 100%; height: 160px; object-fit: cover; display: block; }
+.route-card-body { padding: 1rem 1.2rem; }
+.route-card-region { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 2px; color: var(--text3); margin-bottom: 0.2rem; }
+.route-card-name { font-family: var(--serif); font-size: 1.25rem; font-style: italic; margin-bottom: 0.4rem; }
+.route-card-desc { font-size: 0.82rem; color: var(--text2); line-height: 1.5; margin-bottom: 0.8rem; }
+.route-card-meta { display: flex; gap: 1rem; font-size: 0.75rem; color: var(--text2); align-items: center; flex-wrap: wrap; }
+.route-card-meta .badge { padding: 0.15rem 0.5rem; border-radius: 4px; font-size: 0.7rem; font-weight: 600; }
+.badge-easy { background: #e8f5e9; color: #2e7d32; }
+.badge-moderate { background: #fff3e0; color: #e65100; }
+.badge-challenging { background: #fce4ec; color: #c62828; }
+.route-card-actions { display: flex; gap: 0.5rem; padding: 0 1.2rem 1rem; }
+.btn-details, .btn-vote { flex: 1; padding: 0.6rem; border-radius: 8px; font-family: var(--sans); font-size: 0.82rem; font-weight: 500; cursor: pointer; text-align: center; transition: all 0.2s; }
+.btn-details { background: var(--bg); border: 1px solid var(--border); color: var(--text); }
+.btn-details:hover { background: var(--border); }
+.btn-vote { background: var(--route-color, var(--accent)); border: none; color: white; }
+.btn-vote:hover { opacity: 0.9; }
+
+/* ── Route Detail ── */
+.detail-view { display: none; padding: 0; }
+.detail-view.active { display: block; }
+.detail-back { display: flex; align-items: center; gap: 0.4rem; padding: 1rem 1.5rem; font-size: 0.85rem; color: var(--text2); cursor: pointer; border: none; background: none; font-family: var(--sans); }
+.detail-back:hover { color: var(--text); }
+.detail-hero { width: 100%; height: 200px; object-fit: cover; }
+.detail-content { padding: 1.2rem 1.5rem; }
+.detail-region { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 2px; color: var(--text3); }
+.detail-name { font-family: var(--serif); font-size: 1.8rem; margin: 0.2rem 0 0.6rem; }
+.detail-summary { font-size: 0.9rem; color: var(--text2); line-height: 1.6; margin-bottom: 1rem; }
+.detail-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.8rem; margin-bottom: 1.5rem; }
+.detail-stat { text-align: center; padding: 0.8rem; background: var(--bg); border-radius: 8px; }
+.detail-stat-val { font-family: var(--serif); font-size: 1.3rem; font-weight: 400; }
+.detail-stat-label { font-size: 0.7rem; color: var(--text3); margin-top: 0.2rem; }
+
+/* ── Day-by-Day ── */
+.itinerary { margin-top: 1rem; }
+.itinerary-title { font-family: var(--serif); font-size: 1.2rem; margin-bottom: 1rem; }
+.day-card { display: flex; gap: 1rem; padding: 1rem 0; border-bottom: 1px solid var(--border); }
+.day-card:last-child { border-bottom: none; }
+.day-num { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 600; color: white; flex-shrink: 0; }
+.day-info { flex: 1; min-width: 0; }
+.day-stop { font-weight: 500; font-size: 0.92rem; margin-bottom: 0.2rem; }
+.day-highlight { font-size: 0.8rem; color: var(--text2); line-height: 1.5; }
+.day-meta { display: flex; gap: 0.8rem; margin-top: 0.4rem; font-size: 0.72rem; color: var(--text3); }
+.day-img { width: 80px; height: 60px; border-radius: 6px; object-fit: cover; flex-shrink: 0; }
+
+/* ── Stops View ── */
+.stops-view { padding: 1rem; }
+.stops-search { width: 100%; padding: 0.7rem 1rem; border: 1px solid var(--border); border-radius: 8px; font-family: var(--sans); font-size: 0.88rem; background: var(--card); outline: none; margin-bottom: 1rem; }
+.stop-item { display: flex; gap: 0.8rem; align-items: center; padding: 0.7rem 0; border-bottom: 1px solid var(--border); cursor: pointer; transition: background 0.15s; }
+.stop-item:hover { background: rgba(0,0,0,0.02); }
+.stop-img { width: 50px; height: 50px; border-radius: 6px; object-fit: cover; flex-shrink: 0; }
+.stop-name { font-weight: 500; font-size: 0.9rem; }
+.stop-routes { font-size: 0.72rem; color: var(--text3); display: flex; gap: 0.3rem; margin-top: 0.15rem; }
+.stop-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+/* ── Vote View ── */
+.vote-view { display: none; padding: 1.5rem; text-align: center; }
+.vote-view.active { display: block; }
+.vote-title { font-family: var(--serif); font-size: 1.6rem; margin-bottom: 0.5rem; }
+.vote-desc { font-size: 0.85rem; color: var(--text2); margin-bottom: 1.5rem; }
+.vote-grid { display: grid; gap: 0.8rem; }
+.vote-option { padding: 1rem; border: 2px solid var(--border); border-radius: 10px; cursor: pointer; transition: all 0.2s; text-align: left; background: var(--card); }
+.vote-option:hover { border-color: var(--text3); transform: translateY(-1px); }
+.vote-option.voted { border-color: var(--route-color); background: rgba(0,0,0,0.02); }
+.vote-option-name { font-family: var(--serif); font-size: 1.05rem; margin-bottom: 0.2rem; }
+.vote-option-info { font-size: 0.75rem; color: var(--text2); }
+
+/* ── Results ── */
+.results { margin-top: 1.5rem; text-align: left; }
+.result-bar { margin-bottom: 0.8rem; }
+.result-header { display: flex; justify-content: space-between; font-size: 0.8rem; margin-bottom: 0.3rem; }
+.result-name { font-weight: 500; }
+.result-count { font-family: var(--serif); font-size: 1rem; }
+.result-track { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+.result-fill { height: 100%; border-radius: 3px; transition: width 0.5s var(--ease); }
+.result-voters { font-size: 0.7rem; color: var(--text3); margin-top: 0.2rem; }
+
+/* ── Confirmation ── */
+.vote-confirm { display: none; text-align: center; padding: 2rem 1.5rem; }
+.vote-confirm.active { display: block; }
+.confirm-check { width: 56px; height: 56px; border-radius: 50%; background: var(--accent); color: white; display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem; animation: scaleIn 0.4s var(--ease-bounce); }
+.confirm-title { font-family: var(--serif); font-size: 1.4rem; margin-bottom: 0.3rem; }
+.confirm-sub { font-size: 0.85rem; color: var(--text2); margin-bottom: 1.5rem; }
+.btn-change { padding: 0.5rem 1.2rem; border: 1px solid var(--border); border-radius: 6px; background: none; font-family: var(--sans); font-size: 0.8rem; cursor: pointer; color: var(--text2); }
+.btn-change:hover { background: var(--border); }
+
+/* ── Map Legend ── */
+.map-legend { position: absolute; bottom: 16px; left: 16px; background: rgba(255,255,255,0.94); backdrop-filter: blur(8px); border-radius: 10px; padding: 0.8rem 1rem; box-shadow: var(--shadow-lg); z-index: 500; font-size: 0.72rem; max-height: 280px; overflow-y: auto; }
+.legend-item { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0; cursor: pointer; transition: opacity 0.2s; }
+.legend-item:hover { opacity: 0.7; }
+.legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.legend-label { color: var(--text2); }
+
+/* ── Weather Strip on Map ── */
+.map-weather { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); background: rgba(255,255,255,0.92); backdrop-filter: blur(8px); border-radius: 20px; padding: 0.5rem 1.2rem; box-shadow: var(--shadow); z-index: 500; display: flex; gap: 1.2rem; font-size: 0.75rem; color: var(--text2); }
+.map-weather span { font-weight: 500; color: var(--text); }
+
+/* ── Animations ── */
+@keyframes fadeUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes scaleIn { from { transform: scale(0); } to { transform: scale(1); } }
+
+/* ── Mobile ── */
+@media (max-width: 768px) {
+  .panel { width: 100%; height: 55vh; position: fixed; bottom: 0; left: 0; z-index: 600; border-right: none; border-top: 1px solid var(--border); border-radius: 16px 16px 0 0; }
+  .map-wrap { height: 50vh; }
+  .entry-title { font-size: 2rem; }
+  .map-legend { bottom: 58vh; }
+  .map-weather { top: 8px; }
+}
+
+/* Leaflet overrides */
+.leaflet-popup-content-wrapper { border-radius: 10px; box-shadow: var(--shadow-lg); }
+.leaflet-popup-content { font-family: var(--sans); font-size: 0.85rem; margin: 0; }
+.popup-wrap { padding: 0.6rem; }
+.popup-img { width: 240px; height: 140px; object-fit: cover; border-radius: 6px; margin-bottom: 0.5rem; }
+.popup-name { font-family: var(--serif); font-size: 1rem; }
+.popup-meta { font-size: 0.72rem; color: var(--text2); margin-top: 0.2rem; }
+</style>
+</head>
+<body>
+
+<!-- ── ENTRY SCREEN ── -->
+<div class="entry" id="entryScreen">
+  <div class="entry-box">
+    <div class="entry-eyebrow">En seiltur i Hellas</div>
+    <h1 class="entry-title">Seilruter <em>Hellas</em></h1>
+    <div class="entry-divider"></div>
+    <p class="entry-desc">8 håndplukkede seilruter fra Athen for en 2-ukers tur i april–mai 2026. Utforsk rutene, se dag-for-dag-planer, og stem på din favoritt.</p>
+    <input class="entry-input" id="nameInput" type="text" placeholder="Ditt navn" autocomplete="off">
+    <button class="entry-btn" id="enterBtn" onclick="enterApp()">
+      Utforsk rutene
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <div class="entry-foot">18. april – 2. mai 2026</div>
+  </div>
+</div>
+
+<!-- ── MAIN APP ── -->
+<div class="app" id="app">
+  <!-- Panel -->
+  <div class="panel" id="panel">
+    <div class="panel-header">
+      <div class="panel-header-top">
+        <div class="panel-logo">Seilruter <em>Hellas</em></div>
+        <div class="panel-user" id="panelUser"></div>
+      </div>
+      <div class="panel-tabs">
+        <div class="panel-tab active" data-tab="routes" onclick="switchTab('routes')">Ruter</div>
+        <div class="panel-tab" data-tab="stops" onclick="switchTab('stops')">Stopp</div>
+        <div class="panel-tab" data-tab="vote" onclick="switchTab('vote')">Stem</div>
+      </div>
+    </div>
+
+    <!-- Routes List -->
+    <div class="routes-list" id="routesList"></div>
+
+    <!-- Detail View -->
+    <div class="detail-view" id="detailView"></div>
+
+    <!-- Stops View -->
+    <div class="stops-view" id="stopsView" style="display:none">
+      <input class="stops-search" id="stopsSearch" type="text" placeholder="Søk i stopp..." oninput="filterStops()">
+      <div id="stopsList"></div>
+    </div>
+
+    <!-- Vote View -->
+    <div class="vote-view" id="voteView"></div>
+
+    <!-- Vote Confirmation -->
+    <div class="vote-confirm" id="voteConfirm"></div>
+  </div>
+
+  <!-- Map -->
+  <div class="map-wrap">
+    <div class="map-weather">
+      <div>🌡 <span>16–22°C</span></div>
+      <div>🌊 <span>18°C sjø</span></div>
+      <div>💨 <span>F3–5 NW</span></div>
+      <div>☀️ <span>12t sol/dag</span></div>
+    </div>
+    <div id="map"></div>
+    <div class="map-legend" id="mapLegend"></div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+// DATA
+// ═══════════════════════════════════════════
+const ROUTES = [
+  {
+    id: 'saronic', name: 'Saroniske Bukt', region: 'SARONISK & PELOPONNES',
+    color: '#2e7d32', nm: 232, days: '12+2', difficulty: 'Lett',
+    summary: 'Stille farvann, bilfrie øyer, og Hellas\' første hovedstad. Perfekt for nybegynnere og familier med korte overfarter.',
+    img: 'https://images.unsplash.com/photo-1586861635167-e5223aadc9fe?w=800&q=80',
+    bestFor: 'Nybegynnere, familier, historie',
+    stops: [
+      { name: 'Alimos Marina', day: 1, nm: 0, time: '–', lat: 37.9147, lng: 23.7058, highlight: 'Avreise. Handl proviant i Athen.', anchorage: 'Alimos Marina — full service', restaurant: 'Fresko Yogurt Bar', img: 'https://images.unsplash.com/photo-1555993539-1732b0258235?w=400&q=80' },
+      { name: 'Aegina', day: 2, nm: 20, time: '4t', lat: 37.7472, lng: 23.4269, highlight: 'Aphaia-tempelet, pistasjnøtter, koselig havn.', anchorage: 'Aegina Town — god beskyttelse', restaurant: 'Babis Fish Taverna', img: 'https://images.unsplash.com/photo-1586953983027-d7508a64f532?w=400&q=80' },
+      { name: 'Poros', day: 3, nm: 22, time: '4t', lat: 37.5008, lng: 23.4531, highlight: 'Pittoresk kanalby. Klokkentårnet med utsikt.', anchorage: 'Poros Town quay — sidelangs fortøyning', restaurant: 'Taverna Karavolos', img: 'https://images.unsplash.com/photo-1601581875309-fafbf2d3ed3a?w=400&q=80' },
+      { name: 'Hydra', day: 4, nm: 12, time: '2.5t', lat: 37.3483, lng: 23.4617, highlight: 'Bilfri øy. Esler og vannveier. Kunstnernes favoritt.', anchorage: 'Hydra havn — anker i ytterbukta', restaurant: 'Omilos — terasse over vannet', img: 'https://images.unsplash.com/photo-1586953983027-d7508a64f532?w=400&q=80' },
+      { name: 'Spetses', day: 5, nm: 11, time: '2t', lat: 37.2625, lng: 23.1575, highlight: 'Elegant øy. Bouboulina-museet, strandklubber.', anchorage: 'Spetses Old Harbour', restaurant: 'Patralis Fish Taverna', img: 'https://images.unsplash.com/photo-1533105079780-92b9be482077?w=400&q=80' },
+      { name: 'Nafplio', day: '6–7', nm: 30, time: '5t', lat: 37.5675, lng: 22.7997, highlight: '2 netter. Hellas\' første hovedstad. Palamidi-festning med 999 trinn.', anchorage: 'Nafplio Marina — ny, utmerket', restaurant: 'Arapakos — klassisk gresk', img: 'https://images.unsplash.com/photo-1580502304784-8985b7eb7260?w=400&q=80' },
+      { name: 'Epidavros', day: 8, nm: 15, time: '3t', lat: 37.5960, lng: 23.1600, highlight: 'Antikt teater med perfekt akustikk. UNESCO-verdensarv.', anchorage: 'Palea Epidavros — liten bukt', restaurant: 'Leonidas Taverna', img: 'https://images.unsplash.com/photo-1590073242678-70ee3fc28e8e?w=400&q=80' },
+      { name: 'Ermioni', day: 9, nm: 18, time: '3.5t', lat: 37.3844, lng: 23.2472, highlight: 'Rolig fiskerlandsby. Strandtur, snorkling.', anchorage: 'Ermioni Town quay', restaurant: 'To Limani', img: 'https://images.unsplash.com/photo-1504512485720-7d83a16ee930?w=400&q=80' },
+      { name: 'Monemvasia', day: '10–11', nm: 45, time: '8t', lat: 36.6883, lng: 23.0378, highlight: '2 netter. Middelalderby på klippe. «Hellas\' Gibraltar».', anchorage: 'Monemvasia Marina — ny', restaurant: 'Chrisovoulo — utsikt over Egeerhavet', img: 'https://images.unsplash.com/photo-1588347818481-ade12ce032ac?w=400&q=80' },
+      { name: 'Hydra', day: 12, nm: 40, time: '7t', lat: 37.3483, lng: 23.4617, highlight: 'Retur via Hydra. Siste solnedgang.', anchorage: 'Hydra havn', restaurant: 'Sunset bar', img: 'https://images.unsplash.com/photo-1586953983027-d7508a64f532?w=400&q=80' },
+      { name: 'Alimos Marina', day: 14, nm: 30, time: '5t', lat: 37.9147, lng: 23.7058, highlight: 'Retur til Athen.', anchorage: 'Alimos Marina', restaurant: '', img: '' }
+    ]
+  },
+  {
+    id: 'classic-cyclades', name: 'Klassisk Kykladene', region: 'KYKLADENE',
+    color: '#1565c0', nm: 280, days: '12+2', difficulty: 'Middels',
+    summary: 'Ikoniske øyer, vulkanske landskap, og Egeerhavet på sitt beste. Santorini-solnedganger og Mykonos-netter.',
+    img: 'https://images.unsplash.com/photo-1613395877344-13d4a8e0d49e?w=800&q=80',
+    bestFor: 'Ikoniske opplevelser, mat, solnedgang',
+    stops: [
+      { name: 'Lavrion', day: 1, nm: 0, time: '–', lat: 37.7131, lng: 24.0539, highlight: 'Avreise fra Lavrion Marina. Nær Cape Sounion.', anchorage: 'Lavrion Marina — Olympic Marina', restaurant: 'I Plateia', img: 'https://images.unsplash.com/photo-1555993539-1732b0258235?w=400&q=80' },
+      { name: 'Kea', day: 2, nm: 15, time: '3t', lat: 37.6308, lng: 24.3339, highlight: 'Første stopp. Antikk løveskulptur, vakre stier.', anchorage: 'Korissia Bay — god beskyttelse', restaurant: 'Rolando\'s — sjømat', img: 'https://images.unsplash.com/photo-1504512485720-7d83a16ee930?w=400&q=80' },
+      { name: 'Serifos', day: 3, nm: 32, time: '5.5t', lat: 37.1547, lng: 24.5117, highlight: 'Chora på toppen med panorama. Psili Ammos-stranden.', anchorage: 'Livadi Bay — sandbunn, god holding', restaurant: 'Stou Stratou — i Chora', img: 'https://images.unsplash.com/photo-1586861635167-e5223aadc9fe?w=400&q=80' },
+      { name: 'Sifnos', day: '4–5', nm: 12, time: '2.5t', lat: 36.9736, lng: 24.7283, highlight: '2 netter. Hellas\' matøy. Keramikk og klostere.', anchorage: 'Kamares Bay — ferjehavnen', restaurant: 'Omega 3 — Michelin-anbefalt sjømat', img: 'https://images.unsplash.com/photo-1533105079780-92b9be482077?w=400&q=80' },
+      { name: 'Milos', day: 6, nm: 22, time: '4t', lat: 36.7450, lng: 24.4269, highlight: 'Vulkansk øy. Sarakiniko «måne-strand». Kleftiko.', anchorage: 'Adamas Marina — ny, utmerket', restaurant: 'Medusa — ved havnen', img: 'https://images.unsplash.com/photo-1601581875309-fafbf2d3ed3a?w=400&q=80' },
+      { name: 'Folegandros', day: 7, nm: 28, time: '5t', lat: 36.6239, lng: 24.9142, highlight: 'Dramatisk Chora på klippekant. Ekte gresk sjarm.', anchorage: 'Karavostasis — liten men beskyttet', restaurant: 'Pounta — utsikt over Egeerhavet', img: 'https://images.unsplash.com/photo-1580502304784-8985b7eb7260?w=400&q=80' },
+      { name: 'Santorini', day: '8–9', nm: 25, time: '4.5t', lat: 37.3469, lng: 25.4317, highlight: '2 netter. Caldera, Oia-solnedgang, Akrotiri-ruiner, vinsmaking.', anchorage: 'Vlichada Marina — eneste trygge', restaurant: 'Metaxi Mas (Exo Gonia) — best på øya', img: 'https://images.unsplash.com/photo-1613395877344-13d4a8e0d49e?w=800&q=80' },
+      { name: 'Ios', day: 10, nm: 22, time: '4t', lat: 36.7233, lng: 25.2819, highlight: 'Vakker havn. Homer\'s grav. Mylopotas-stranden.', anchorage: 'Ios Marina — beskyttet, god holding', restaurant: 'Grandma\'s Restaurant', img: 'https://images.unsplash.com/photo-1504512485720-7d83a16ee930?w=400&q=80' },
+      { name: 'Paros', day: '11–12', nm: 24, time: '4t', lat: 37.0853, lng: 25.1483, highlight: '2 netter. Naoussa fiskerlandsby. Windsurfing-paradis.', anchorage: 'Naoussa — anker i bukta', restaurant: 'Mario\'s — klassisk gresk i Naoussa', img: 'https://images.unsplash.com/photo-1533105079780-92b9be482077?w=400&q=80' },
+      { name: 'Kythnos', day: 13, nm: 40, time: '7t', lat: 37.3833, lng: 24.4167, highlight: 'Varme kilder, rolig øy, pitstop hjemover.', anchorage: 'Loutra Bay — termisk strand', restaurant: 'Yialos — ved havnen', img: 'https://images.unsplash.com/photo-1586861635167-e5223aadc9fe?w=400&q=80' },
+      { name: 'Lavrion', day: 14, nm: 18, time: '3.5t', lat: 37.7131, lng: 24.0539, highlight: 'Retur til Lavrion.', anchorage: 'Lavrion Marina', restaurant: '', img: '' }
+    ]
+  },
+  {
+    id: 'small-cyclades', name: 'Små Kykladene', region: 'SMÅ-KYKLADENE',
+    color: '#8a4a2d', nm: 280, days: '11+3', difficulty: 'Middels',
+    summary: 'Uberørte øyer, 300 innbyggere, og Kykladene slik de en gang var. For de som vil unngå turistmassene.',
+    img: 'https://images.unsplash.com/photo-1504512485720-7d83a16ee930?w=800&q=80',
+    bestFor: 'Autentisitet, ro, snorkling',
+    stops: [
+      { name: 'Lavrion', day: 1, nm: 0, time: '–', lat: 37.7131, lng: 24.0539, highlight: 'Avreise.', anchorage: 'Lavrion Marina', restaurant: '', img: '' },
+      { name: 'Kythnos', day: 2, nm: 18, time: '3.5t', lat: 37.3833, lng: 24.4167, highlight: 'Varme kilder og avslappet start.', anchorage: 'Loutra Bay', restaurant: 'Yialos', img: 'https://images.unsplash.com/photo-1586861635167-e5223aadc9fe?w=400&q=80' },
+      { name: 'Serifos', day: 3, nm: 24, time: '4t', lat: 37.1547, lng: 24.5117, highlight: 'Chora med panoramautsikt.', anchorage: 'Livadi Bay', restaurant: 'Stou Stratou', img: 'https://images.unsplash.com/photo-1586861635167-e5223aadc9fe?w=400&q=80' },
+      { name: 'Naxos', day: '4–5', nm: 38, time: '6t', lat: 37.1036, lng: 25.3761, highlight: '2 netter. Største kykladiske øy. Portara-tempelet.', anchorage: 'Naxos Marina', restaurant: 'To Elliniko — lokal favoritt', img: 'https://images.unsplash.com/photo-1533105079780-92b9be482077?w=400&q=80' },
+      { name: 'Koufonisia', day: '6–7', nm: 15, time: '3t', lat: 36.9375, lng: 25.6014, highlight: '2 netter. Pori-stranden, havgrotter, 400 innbyggere. Paradis.', anchorage: 'Koufonisi havn — ank. i bukta N', restaurant: 'Mikro Cafe', img: 'https://images.unsplash.com/photo-1504512485720-7d83a16ee930?w=400&q=80' },
+      { name: 'Schinoussa', day: 8, nm: 5, time: '1t', lat: 36.8747, lng: 25.5097, highlight: '3 strender, 250 innbyggere. Total fred.', anchorage: 'Mersini Bay — beskyttet', restaurant: 'To Kentro — byens eneste taverna', img: 'https://images.unsplash.com/photo-1586861635167-e5223aadc9fe?w=400&q=80' },
+      { name: 'Amorgos', day: '9–10', nm: 12, time: '2.5t', lat: 36.8333, lng: 25.8903, highlight: '2 netter. Hozoviotissa-klosteret i klippen. «The Big Blue»-filmen.', anchorage: 'Katapola Bay — romslig bukt', restaurant: 'Mouragio', img: 'https://images.unsplash.com/photo-1580502304784-8985b7eb7260?w=400&q=80' },
+      { name: 'Donoussa', day: 11, nm: 14, time: '3t', lat: 37.0986, lng: 25.8069, highlight: 'Lengst nord av de små. Krystallklart vann.', anchorage: 'Stavros Bay — hoved-bukta', restaurant: 'Captain\'s — gresk klassiker', img: 'https://images.unsplash.com/photo-1504512485720-7d83a16ee930?w=400&q=80' },
+      { name: 'Paros', day: 12, nm: 20, time: '3.5t', lat: 37.0853, lng: 25.1483, highlight: 'Naoussa for siste middag.', anchorage: 'Naoussa', restaurant: 'Mario\'s', img: 'https://images.unsplash.com/photo-1533105079780-92b9be482077?w=400&q=80' },
+      { name: 'Lavrion', day: 14, nm: 55, time: '9t', lat: 37.7131, lng: 24.0539, highlight: 'Lang retur. Start tidlig.', anchorage: 'Lavrion Marina', restaurant: '', img: '' }
+    ]
+  },
+  {
+    id: 'north-cyclades', name: 'Nordlige Kykladene', region: 'NORDLIGE KYKLADENE',
+    color: '#f9a825', nm: 190, days: '12+2', difficulty: 'Lett–Middels',
+    summary: 'Kulturøyer, mat-mekka Tinos, hellig Delos, og Cape Sounion. Kortere overfarter og rikere matopplevelser.',
+    img: 'https://images.unsplash.com/photo-1601581875309-fafbf2d3ed3a?w=800&q=80',
+    bestFor: 'Kultur, matopplevelser, historie',
+    stops: [
+      { name: 'Lavrion', day: 1, nm: 0, time: '–', lat: 37.7131, lng: 24.0539, highlight: 'Avreise.', anchorage: 'Lavrion Marina', restaurant: '', img: '' },
+      { name: 'Kea', day: 2, nm: 15, time: '3t', lat: 37.6308, lng: 24.3339, highlight: 'Antikk løve. Fine vandrestier.', anchorage: 'Korissia Bay', restaurant: 'Rolando\'s', img: 'https://images.unsplash.com/photo-1504512485720-7d83a16ee930?w=400&q=80' },
+      { name: 'Andros', day: '3–4', nm: 28, time: '5t', lat: 37.8344, lng: 24.9367, highlight: '2 netter. Museum for moderne kunst. Grønne daler.', anchorage: 'Batsi Bay — populær', restaurant: 'Stamatis', img: 'https://images.unsplash.com/photo-1533105079780-92b9be482077?w=400&q=80' },
+      { name: 'Tinos', day: '5–6', nm: 10, time: '2t', lat: 37.5406, lng: 25.1628, highlight: '2 netter. Hellas\' mat-mekka. Marmordorpene. Loutra-strender.', anchorage: 'Tinos Town — ferjehavnen', restaurant: 'Marathia — farm-to-table', img: 'https://images.unsplash.com/photo-1586861635167-e5223aadc9fe?w=400&q=80' },
+      { name: 'Mykonos', day: '7–8', nm: 8, time: '1.5t', lat: 37.4467, lng: 25.3289, highlight: '2 netter. Little Venice, vindmøller, natteliv.', anchorage: 'Tourlos Marina (ny marina)', restaurant: 'Nikolas\' Taverna — uberørt av turisme', img: 'https://images.unsplash.com/photo-1601581875309-fafbf2d3ed3a?w=800&q=80' },
+      { name: 'Delos', day: 9, nm: 3, time: '0.5t', lat: 37.3964, lng: 25.2686, highlight: 'UNESCO. Apollons fødested. Kan ikke overnatte.', anchorage: 'Delos — dagsbukta, ingen overnatting', restaurant: '(ingen — ta med mat)', img: 'https://images.unsplash.com/photo-1590073242678-70ee3fc28e8e?w=400&q=80' },
+      { name: 'Syros', day: '10–11', nm: 12, time: '2.5t', lat: 37.4430, lng: 24.9411, highlight: '2 netter. Ermoupolis — Hellas\' fineste neoklassiske by.', anchorage: 'Ermoupolis Marina — full service', restaurant: 'Mazi — kreativ gresk', img: 'https://images.unsplash.com/photo-1580502304784-8985b7eb7260?w=400&q=80' },
+      { name: 'Cape Sounion', day: 12, nm: 50, time: '8t', lat: 37.6503, lng: 24.0247, highlight: 'Poseidon-tempelet ved solnedgang. Magisk avslutning.', anchorage: 'Sounion bukt — anker under tempelet', restaurant: '(picnic under tempelet)', img: 'https://images.unsplash.com/photo-1555993539-1732b0258235?w=400&q=80' },
+      { name: 'Lavrion', day: 14, nm: 8, time: '1.5t', lat: 37.7131, lng: 24.0539, highlight: 'Kort retur.', anchorage: 'Lavrion Marina', restaurant: '', img: '' }
+    ]
+  },
+  {
+    id: 'dodecanese', name: 'Dodekanesene', region: 'DODEKANESENE',
+    color: '#8a2d6a', nm: 250, days: '13+1', difficulty: 'Avansert',
+    summary: 'UNESCO-perler, apostelens grotte, og Hellas\' varmeste øyer. Enveistur fra Kos til Rhodes.',
+    img: 'https://images.unsplash.com/photo-1588347818481-ade12ce032ac?w=800&q=80',
+    bestFor: 'Avanserte seilere, historie, varme',
+    stops: [
+      { name: 'Kos Marina', day: 1, nm: 0, time: '–', lat: 36.8950, lng: 26.9411, highlight: 'Avreise fra Kos. Hippokrates\' platantre.', anchorage: 'Kos Marina — god service', restaurant: 'Avli — i gamlebyen', img: 'https://images.unsplash.com/photo-1533105079780-92b9be482077?w=400&q=80' },
+      { name: 'Kalymnos', day: 2, nm: 8, time: '1.5t', lat: 36.9511, lng: 26.9847, highlight: 'Svampedykker-øya. Klatring i verdensklasse.', anchorage: 'Pothia — hovedhavnen', restaurant: 'Uncle Petros', img: 'https://images.unsplash.com/photo-1586861635167-e5223aadc9fe?w=400&q=80' },
+      { name: 'Leros', day: 3, nm: 14, time: '2.5t', lat: 37.1489, lng: 26.8575, highlight: 'Art deco-arkitektur. Stille bukt.', anchorage: 'Lakki Bay — enorm naturlig havn', restaurant: 'Mylos', img: 'https://images.unsplash.com/photo-1504512485720-7d83a16ee930?w=400&q=80' },
+      { name: 'Patmos', day: '4–5', nm: 18, time: '3.5t', lat: 37.3167, lng: 26.5500, highlight: '2 netter. UNESCO: Johannes\' kloster. Apokalypsens grotte.', anchorage: 'Skala — hovedhavnen', restaurant: 'Benetos — gourmet med havutsikt', img: 'https://images.unsplash.com/photo-1590073242678-70ee3fc28e8e?w=400&q=80' },
+      { name: 'Lipsi', day: 6, nm: 12, time: '2t', lat: 37.3003, lng: 26.7461, highlight: 'Gresk øyliv uten turister. 700 innbyggere.', anchorage: 'Lipsi havn — bøyer', restaurant: 'Manolis — fisk fanget i dag', img: 'https://images.unsplash.com/photo-1504512485720-7d83a16ee930?w=400&q=80' },
+      { name: 'Nisyros', day: 7, nm: 40, time: '7t', lat: 36.5917, lng: 27.1667, highlight: 'Aktiv vulkan du kan gå ned i! Mandrakias havneby.', anchorage: 'Mandraki — mur/anker', restaurant: 'Balkoni — med vulkanutsikt', img: 'https://images.unsplash.com/photo-1580502304784-8985b7eb7260?w=400&q=80' },
+      { name: 'Tilos', day: 8, nm: 15, time: '3t', lat: 36.4206, lng: 27.3856, highlight: 'Hele øya er naturreservat. Dvergselefant-fossiler.', anchorage: 'Livadia Bay', restaurant: 'Mikro Cafe', img: 'https://images.unsplash.com/photo-1586861635167-e5223aadc9fe?w=400&q=80' },
+      { name: 'Symi', day: '9–10', nm: 22, time: '4t', lat: 36.6167, lng: 27.8369, highlight: '2 netter. Neoklassisk fargedrøm. Panormitis-klosteret.', anchorage: 'Symi havn — med tau til kai', restaurant: 'Tholos — sjømat på terrasse', img: 'https://images.unsplash.com/photo-1588347818481-ade12ce032ac?w=400&q=80' },
+      { name: 'Rhodes', day: '11–14', nm: 24, time: '4.5t', lat: 36.4511, lng: 28.2278, highlight: '3–4 netter. Middelalderby UNESCO. Lindos. Gamlebyen.', anchorage: 'Mandraki Marina — i sentrum', restaurant: 'Tamam — i gamlebyen', img: 'https://images.unsplash.com/photo-1555993539-1732b0258235?w=400&q=80' }
+    ]
+  },
+  {
+    id: 'sporades', name: 'Sporadene', region: 'SPORADENE',
+    color: '#00695c', nm: 310, days: '11+3', difficulty: 'Middels–Avansert',
+    summary: 'Mamma Mia-øyene. Marin nasjonalpark, pinjeskog til vannkanten, og Hellas\' grønneste øyer.',
+    img: 'https://images.unsplash.com/photo-1586953983027-d7508a64f532?w=800&q=80',
+    bestFor: 'Natur, marinpark, Mamma Mia-fans',
+    stops: [
+      { name: 'Lavrion', day: 1, nm: 0, time: '–', lat: 37.7131, lng: 24.0539, highlight: 'Avreise.', anchorage: 'Lavrion Marina', restaurant: '', img: '' },
+      { name: 'Chalkis', day: 2, nm: 48, time: '8t', lat: 38.4633, lng: 23.5950, highlight: 'Euripos-strømmen. Bro over det smaleste sundet.', anchorage: 'Chalkis Marina', restaurant: 'Delfini — sjømat', img: 'https://images.unsplash.com/photo-1504512485720-7d83a16ee930?w=400&q=80' },
+      { name: 'Skiathos', day: '3–4', nm: 60, time: '10t', lat: 39.1625, lng: 23.4906, highlight: '2 netter. Koukounaries-stranden. Kastro. 60+ strender.', anchorage: 'Skiathos Town — østlig molovegg', restaurant: 'Amfiliki', img: 'https://images.unsplash.com/photo-1586861635167-e5223aadc9fe?w=400&q=80' },
+      { name: 'Skopelos', day: '5–6', nm: 12, time: '2.5t', lat: 39.1200, lng: 23.7269, highlight: '2 netter. Mamma Mia-kirken. Grønn og frodig.', anchorage: 'Skopelos Town — nytt molo', restaurant: 'Finikas — under platantreeet', img: 'https://images.unsplash.com/photo-1533105079780-92b9be482077?w=400&q=80' },
+      { name: 'Alonissos', day: '7–8', nm: 15, time: '3t', lat: 39.1536, lng: 23.8564, highlight: '2 netter. Marin nasjonalpark! Munkseler. Dykking.', anchorage: 'Patitiri — hovedhavnen', restaurant: 'Archipelagos', img: 'https://images.unsplash.com/photo-1580502304784-8985b7eb7260?w=400&q=80' },
+      { name: 'Eretria', day: 9, nm: 55, time: '9t', lat: 38.3994, lng: 23.7869, highlight: 'Arkeologisk museum. Pitstop på veien sør.', anchorage: 'Eretria Town quay', restaurant: 'Thalassa', img: 'https://images.unsplash.com/photo-1504512485720-7d83a16ee930?w=400&q=80' },
+      { name: 'Lavrion', day: 14, nm: 50, time: '8t', lat: 37.7131, lng: 24.0539, highlight: 'Retur.', anchorage: 'Lavrion Marina', restaurant: '', img: '' }
+    ]
+  },
+  {
+    id: 'ionian', name: 'Ioniske Øyer', region: 'IONISKE ØYER',
+    color: '#6a2d8a', nm: 217, days: '12+2', difficulty: 'Lett',
+    summary: 'Roligste farvannene i Hellas. Smaragdgrønne bukter, veneziansk arkitektur, og stille ankring.',
+    img: 'https://images.unsplash.com/photo-1580502304784-8985b7eb7260?w=800&q=80',
+    bestFor: 'Avslapping, svømming, familier',
+    stops: [
+      { name: 'Lefkas Marina', day: 1, nm: 0, time: '–', lat: 38.8336, lng: 20.7069, highlight: 'Avreise fra Lefkas. Enkel flytilgang via Preveza.', anchorage: 'Lefkas Marina — full service', restaurant: 'Sto Molo', img: 'https://images.unsplash.com/photo-1586861635167-e5223aadc9fe?w=400&q=80' },
+      { name: 'Meganisi', day: 2, nm: 8, time: '1.5t', lat: 38.6422, lng: 20.7783, highlight: 'Tre landsbyer, null turister. Hemmelig paradis.', anchorage: 'Vathy — spektakulær fjord', restaurant: 'Porto Vathy', img: 'https://images.unsplash.com/photo-1504512485720-7d83a16ee930?w=400&q=80' },
+      { name: 'Kastos', day: 3, nm: 10, time: '2t', lat: 38.5636, lng: 20.9017, highlight: 'Øy med 80 innbyggere. Total stillhet.', anchorage: 'Kastos — kai', restaurant: 'To Limani', img: 'https://images.unsplash.com/photo-1586861635167-e5223aadc9fe?w=400&q=80' },
+      { name: 'Ithaka', day: '4–5', nm: 15, time: '3t', lat: 38.3658, lng: 20.7194, highlight: '2 netter. Odyssevs\' hjemøy. Vathy, vakre bukter.', anchorage: 'Vathy — beskyttet bukt', restaurant: 'Nikos — gresk klassiker', img: 'https://images.unsplash.com/photo-1533105079780-92b9be482077?w=400&q=80' },
+      { name: 'Kefalonia', day: '6–7', nm: 12, time: '2.5t', lat: 38.1794, lng: 20.4894, highlight: '2 netter. Myrtos Beach. Melissani grotte. Captain Corelli.', anchorage: 'Fiskardo — pittoresk venetiansk havn', restaurant: 'Tassia — legendar sjømat', img: 'https://images.unsplash.com/photo-1580502304784-8985b7eb7260?w=400&q=80' },
+      { name: 'Zakynthos', day: '8–9', nm: 35, time: '6t', lat: 37.7872, lng: 20.8978, highlight: '2 netter. Navagio Beach (Skipsvrak). Skilpadder.', anchorage: 'Zakynthos Town Marina', restaurant: 'Malanos', img: 'https://images.unsplash.com/photo-1586953983027-d7508a64f532?w=400&q=80' },
+      { name: 'Sivota', day: '10–11', nm: 35, time: '6t', lat: 38.7275, lng: 20.5508, highlight: '2 netter. Skjulte bukter. Turkist vann.', anchorage: 'Sivota fjord — mange bøyer', restaurant: 'Stavento', img: 'https://images.unsplash.com/photo-1504512485720-7d83a16ee930?w=400&q=80' },
+      { name: 'Lefkas Marina', day: 14, nm: 15, time: '3t', lat: 38.8336, lng: 20.7069, highlight: 'Retur.', anchorage: 'Lefkas Marina', restaurant: '', img: '' }
+    ]
+  },
+  {
+    id: 'deep-cyclades', name: 'Dype Kykladene', region: 'KYKLADENE SØR',
+    color: '#d84315', nm: 310, days: '11+3', difficulty: 'Avansert',
+    summary: 'Den mest krevende ruten: Sikinos, Anafi, og øyer med én taverna. For erfarne seilere som vil ha ekte eventyr.',
+    img: 'https://images.unsplash.com/photo-1590073242678-70ee3fc28e8e?w=800&q=80',
+    bestFor: 'Erfarne seilere, eventyr, ensomhet',
+    stops: [
+      { name: 'Lavrion', day: 1, nm: 0, time: '–', lat: 37.7131, lng: 24.0539, highlight: 'Avreise.', anchorage: 'Lavrion Marina', restaurant: '', img: '' },
+      { name: 'Kythnos', day: 2, nm: 18, time: '3.5t', lat: 37.3833, lng: 24.4167, highlight: 'Varme kilder for oppvarming.', anchorage: 'Loutra Bay', restaurant: 'Yialos', img: 'https://images.unsplash.com/photo-1586861635167-e5223aadc9fe?w=400&q=80' },
+      { name: 'Milos', day: 3, nm: 50, time: '8t', lat: 36.7450, lng: 24.4269, highlight: 'Sarakiniko-stranden. Kleftiko sjøgrotter.', anchorage: 'Adamas Marina', restaurant: 'Medusa', img: 'https://images.unsplash.com/photo-1601581875309-fafbf2d3ed3a?w=400&q=80' },
+      { name: 'Sikinos', day: 4, nm: 20, time: '3.5t', lat: 36.6819, lng: 25.1153, highlight: 'Hellas\' best bevarte hemmelighet. 260 innbyggere.', anchorage: 'Alopronia — eneste havnen', restaurant: 'Lucas Taverna', img: 'https://images.unsplash.com/photo-1504512485720-7d83a16ee930?w=400&q=80' },
+      { name: 'Folegandros', day: '5–6', nm: 10, time: '2t', lat: 36.6239, lng: 24.9142, highlight: '2 netter. Chora på klippekant. Solnedganger.', anchorage: 'Karavostasis', restaurant: 'Pounta', img: 'https://images.unsplash.com/photo-1580502304784-8985b7eb7260?w=400&q=80' },
+      { name: 'Santorini', day: 7, nm: 25, time: '4.5t', lat: 37.3469, lng: 25.4317, highlight: 'Caldera-seiling. Oia-solnedgang.', anchorage: 'Vlichada Marina', restaurant: 'Metaxi Mas', img: 'https://images.unsplash.com/photo-1613395877344-13d4a8e0d49e?w=400&q=80' },
+      { name: 'Anafi', day: '8–9', nm: 20, time: '3.5t', lat: 36.3611, lng: 25.7722, highlight: '2 netter. Grekenlands mest isolerte øy. Enorm monolitt.', anchorage: 'Agios Nikolaos — eneste havnen', restaurant: 'Margarita', img: 'https://images.unsplash.com/photo-1590073242678-70ee3fc28e8e?w=400&q=80' },
+      { name: 'Amorgos', day: 10, nm: 22, time: '4t', lat: 36.8333, lng: 25.8903, highlight: 'Hozoviotissa-klosteret.', anchorage: 'Katapola Bay', restaurant: 'Mouragio', img: 'https://images.unsplash.com/photo-1580502304784-8985b7eb7260?w=400&q=80' },
+      { name: 'Naxos', day: 11, nm: 20, time: '3.5t', lat: 37.1036, lng: 25.3761, highlight: 'Portara. Siste stopp.', anchorage: 'Naxos Marina', restaurant: 'To Elliniko', img: 'https://images.unsplash.com/photo-1533105079780-92b9be482077?w=400&q=80' },
+      { name: 'Lavrion', day: 14, nm: 65, time: '10t', lat: 37.7131, lng: 24.0539, highlight: 'Lang retur. Splitt over 2 dager.', anchorage: 'Lavrion Marina', restaurant: '', img: '' }
+    ]
+  }
+];
+
+// ═══════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════
+let userName = localStorage.getItem('sailing_user') || '';
+let activeRoute = null;
+let currentTab = 'routes';
+let map, routeLayers = {}, markerLayers = {};
+let userVote = null;
+let voteTally = {};
+let voters = {};
+
+// ═══════════════════════════════════════════
+// ENTRY
+// ═══════════════════════════════════════════
+const nameInput = document.getElementById('nameInput');
+const enterBtn = document.getElementById('enterBtn');
+nameInput.addEventListener('input', () => {
+  enterBtn.classList.toggle('active', nameInput.value.trim().length > 0);
+});
+if (userName) { nameInput.value = userName; enterBtn.classList.add('active'); }
+
+function enterApp() {
+  userName = nameInput.value.trim();
+  if (!userName) return;
+  localStorage.setItem('sailing_user', userName);
+  document.getElementById('entryScreen').classList.add('hidden');
+  document.getElementById('app').classList.add('visible');
+  document.getElementById('panelUser').textContent = userName;
+  setTimeout(initMap, 100);
+  renderRoutes();
+  loadResults();
+}
+
+// ═══════════════════════════════════════════
+// MAP
+// ═══════════════════════════════════════════
+function initMap() {
+  map = L.map('map', { zoomControl: true }).setView([37.5, 24.5], 7);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; OSM &copy; CARTO', maxZoom: 18
+  }).addTo(map);
+  ROUTES.forEach(r => drawRoute(r));
+  renderLegend();
+}
+
+function drawRoute(route) {
+  const coords = route.stops.map(s => [s.lat, s.lng]);
+  const poly = L.polyline(coords, { color: route.color, weight: 3, opacity: 0.5, dashArray: '8 6' }).addTo(map);
+  routeLayers[route.id] = poly;
+  const markers = route.stops.map(s => {
+    const m = L.circleMarker([s.lat, s.lng], {
+      radius: 6, fillColor: route.color, color: '#fff', weight: 2, fillOpacity: 0.9
+    }).addTo(map);
+    if (s.img) {
+      m.bindPopup(`<div class="popup-wrap"><img class="popup-img" src="${s.img}" alt="${s.name}"><div class="popup-name">${s.name}</div><div class="popup-meta">Dag ${s.day} · ${s.nm} NM · ${s.time}</div></div>`, { maxWidth: 280 });
+    } else {
+      m.bindPopup(`<div class="popup-wrap"><div class="popup-name">${s.name}</div><div class="popup-meta">Dag ${s.day}</div></div>`);
+    }
+    return m;
+  });
+  markerLayers[route.id] = markers;
+}
+
+function highlightRoute(routeId) {
+  ROUTES.forEach(r => {
+    const isActive = r.id === routeId;
+    if (routeLayers[r.id]) {
+      routeLayers[r.id].setStyle({ opacity: isActive ? 0.9 : 0.2, weight: isActive ? 4 : 2 });
+    }
+    if (markerLayers[r.id]) {
+      markerLayers[r.id].forEach(m => m.setStyle({ fillOpacity: isActive ? 1 : 0.3, radius: isActive ? 7 : 5 }));
+    }
+  });
+  if (routeId && routeLayers[routeId]) {
+    map.fitBounds(routeLayers[routeId].getBounds(), { padding: [40, 40] });
+  }
+}
+
+function resetHighlight() {
+  ROUTES.forEach(r => {
+    if (routeLayers[r.id]) routeLayers[r.id].setStyle({ opacity: 0.5, weight: 3 });
+    if (markerLayers[r.id]) markerLayers[r.id].forEach(m => m.setStyle({ fillOpacity: 0.9, radius: 6 }));
+  });
+}
+
+function renderLegend() {
+  const el = document.getElementById('mapLegend');
+  el.innerHTML = ROUTES.map(r => `
+    <div class="legend-item" onclick="highlightRoute('${r.id}')">
+      <div class="legend-dot" style="background:${r.color}"></div>
+      <div class="legend-label">${r.name}</div>
+    </div>
+  `).join('');
+}
+
+// ═══════════════════════════════════════════
+// ROUTES LIST
+// ═══════════════════════════════════════════
+function renderRoutes() {
+  const el = document.getElementById('routesList');
+  el.innerHTML = ROUTES.map(r => {
+    const diffClass = r.difficulty.includes('Lett') ? 'badge-easy' : r.difficulty.includes('Avansert') ? 'badge-challenging' : 'badge-moderate';
+    return `
+      <div class="route-card" style="--route-color:${r.color}" onmouseenter="highlightRoute('${r.id}')" onmouseleave="resetHighlight()">
+        <img class="route-card-img" src="${r.img}" alt="${r.name}" loading="lazy">
+        <div class="route-card-body">
+          <div class="route-card-region">${r.region}</div>
+          <div class="route-card-name">${r.name}</div>
+          <div class="route-card-desc">${r.summary}</div>
+          <div class="route-card-meta">
+            <span>⛵ ~${r.nm} NM</span>
+            <span>📅 ${r.days}d</span>
+            <span class="badge ${diffClass}">${r.difficulty}</span>
+          </div>
+        </div>
+        <div class="route-card-actions">
+          <button class="btn-details" onclick="showDetail('${r.id}')">Detaljer</button>
+          <button class="btn-vote" style="background:${r.color}" onclick="castVote('${r.id}')">Stem</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// ═══════════════════════════════════════════
+// DETAIL VIEW
+// ═══════════════════════════════════════════
+function showDetail(routeId) {
+  const r = ROUTES.find(x => x.id === routeId);
+  if (!r) return;
+  activeRoute = routeId;
+  highlightRoute(routeId);
+  document.getElementById('routesList').style.display = 'none';
+  const dv = document.getElementById('detailView');
+  dv.classList.add('active');
+  const diffClass = r.difficulty.includes('Lett') ? 'badge-easy' : r.difficulty.includes('Avansert') ? 'badge-challenging' : 'badge-moderate';
+  dv.innerHTML = `
+    <button class="detail-back" onclick="hideDetail()">← Tilbake til ruter</button>
+    <img class="detail-hero" src="${r.img}" alt="${r.name}">
+    <div class="detail-content">
+      <div class="detail-region">${r.region}</div>
+      <h2 class="detail-name">${r.name}</h2>
+      <p class="detail-summary">${r.summary}</p>
+      <div class="detail-stats">
+        <div class="detail-stat"><div class="detail-stat-val">~${r.nm}</div><div class="detail-stat-label">Nautiske mil</div></div>
+        <div class="detail-stat"><div class="detail-stat-val">${r.days}</div><div class="detail-stat-label">Dager (seil+hvile)</div></div>
+        <div class="detail-stat"><div class="detail-stat-val"><span class="badge ${diffClass}" style="font-size:0.85rem">${r.difficulty}</span></div><div class="detail-stat-label">Vanskelighetsgrad</div></div>
+      </div>
+      <div class="itinerary">
+        <div class="itinerary-title">Dag for dag</div>
+        ${r.stops.map(s => `
+          <div class="day-card">
+            <div class="day-num" style="background:${r.color}">D${s.day}</div>
+            <div class="day-info">
+              <div class="day-stop">${s.name}</div>
+              <div class="day-highlight">${s.highlight}</div>
+              <div class="day-meta">
+                ${s.nm > 0 ? `<span>⛵ ${s.nm} NM</span>` : ''}
+                ${s.time !== '–' ? `<span>⏱ ${s.time}</span>` : ''}
+                ${s.anchorage ? `<span>⚓ ${s.anchorage}</span>` : ''}
+              </div>
+              ${s.restaurant ? `<div class="day-meta" style="margin-top:0.2rem"><span>🍽 ${s.restaurant}</span></div>` : ''}
+            </div>
+            ${s.img ? `<img class="day-img" src="${s.img}" alt="${s.name}" loading="lazy">` : ''}
+          </div>
+        `).join('')}
+      </div>
+      <button class="btn-vote" style="background:${r.color};width:100%;margin-top:1.5rem;padding:0.8rem;border:none;border-radius:8px;color:white;font-family:var(--sans);font-size:0.95rem;font-weight:500;cursor:pointer" onclick="castVote('${r.id}')">Stem på ${r.name}</button>
+    </div>
+  `;
+  document.getElementById('panel').scrollTop = 0;
+}
+
+function hideDetail() {
+  document.getElementById('detailView').classList.remove('active');
+  document.getElementById('detailView').innerHTML = '';
+  document.getElementById('routesList').style.display = '';
+  activeRoute = null;
+  resetHighlight();
+}
+
+// ═══════════════════════════════════════════
+// TABS
+// ═══════════════════════════════════════════
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.panel-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+  document.getElementById('routesList').style.display = tab === 'routes' ? '' : 'none';
+  document.getElementById('stopsView').style.display = tab === 'stops' ? '' : 'none';
+  document.getElementById('voteView').style.display = tab === 'vote' ? '' : 'none';
+  document.getElementById('voteConfirm').style.display = 'none';
+  document.getElementById('detailView').classList.remove('active');
+  if (tab === 'stops') renderStops();
+  if (tab === 'vote') renderVoteView();
+  if (tab === 'routes') resetHighlight();
+}
+
+// ═══════════════════════════════════════════
+// STOPS
+// ═══════════════════════════════════════════
+function renderStops() {
+  const allStops = {};
+  ROUTES.forEach(r => {
+    r.stops.forEach(s => {
+      if (!allStops[s.name]) allStops[s.name] = { ...s, routes: [] };
+      allStops[s.name].routes.push({ id: r.id, color: r.color, name: r.name });
+    });
+  });
+  const sorted = Object.values(allStops).sort((a, b) => a.name.localeCompare(b.name));
+  const el = document.getElementById('stopsList');
+  el.innerHTML = sorted.map(s => `
+    <div class="stop-item" onclick="map.setView([${s.lat},${s.lng}],12)">
+      ${s.img ? `<img class="stop-img" src="${s.img}" alt="${s.name}" loading="lazy">` : '<div class="stop-img" style="background:var(--border)"></div>'}
+      <div>
+        <div class="stop-name">${s.name}</div>
+        <div class="stop-routes">${s.routes.map(r => `<div class="stop-dot" style="background:${r.color}" title="${r.name}"></div>`).join('')} · ${s.routes.length} rute${s.routes.length > 1 ? 'r' : ''}</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function filterStops() {
+  const q = document.getElementById('stopsSearch').value.toLowerCase();
+  document.querySelectorAll('.stop-item').forEach(el => {
+    el.style.display = el.textContent.toLowerCase().includes(q) ? '' : 'none';
+  });
+}
+
+// ═══════════════════════════════════════════
+// VOTING
+// ═══════════════════════════════════════════
+function renderVoteView() {
+  const el = document.getElementById('voteView');
+  el.innerHTML = `
+    <div class="vote-title">Stem på din favoritt</div>
+    <div class="vote-desc">Hvilken rute vil du seile? Velg én.</div>
+    <div class="vote-grid">
+      ${ROUTES.map(r => `
+        <div class="vote-option ${userVote === r.id ? 'voted' : ''}" style="--route-color:${r.color};border-top:3px solid ${r.color}" onclick="castVote('${r.id}')">
+          <div class="vote-option-name">${r.name}</div>
+          <div class="vote-option-info">~${r.nm} NM · ${r.days}d · ${r.difficulty}</div>
+        </div>
+      `).join('')}
+    </div>
+    <div class="results" id="voteResults"></div>
+  `;
+  renderResults();
+}
+
+async function castVote(routeId) {
+  try {
+    const res = await fetch('/api/vote', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: userName, route: routeId })
+    });
+    const data = await res.json();
+    if (data.success) {
+      userVote = routeId;
+      voteTally = data.tally;
+      voters = data.voters;
+      showConfirmation(routeId);
+    }
+  } catch (e) { console.error(e); }
+}
+
+async function loadResults() {
+  try {
+    const res = await fetch('/api/results');
+    const data = await res.json();
+    if (data.success) {
+      voteTally = data.tally;
+      voters = data.voters;
+    }
+  } catch (e) {}
+}
+
+function showConfirmation(routeId) {
+  const r = ROUTES.find(x => x.id === routeId);
+  switchTab('vote');
+  document.getElementById('voteView').style.display = 'none';
+  const el = document.getElementById('voteConfirm');
+  el.style.display = 'block';
+  el.classList.add('active');
+  const total = Object.values(voteTally).reduce((a, b) => a + b, 0);
+  el.innerHTML = `
+    <div class="confirm-check">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M5 12l5 5L19 7" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="confirm-title">Takk, ${userName}!</div>
+    <div class="confirm-sub">Du stemte på <strong>${r.name}</strong></div>
+    <div class="results">
+      ${ROUTES.map(route => {
+        const count = voteTally[route.id] || 0;
+        const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+        const vList = (voters[route.id] || []).join(', ');
+        return `
+          <div class="result-bar">
+            <div class="result-header">
+              <span class="result-name">${route.name}</span>
+              <span class="result-count">${count}</span>
+            </div>
+            <div class="result-track"><div class="result-fill" style="width:${pct}%;background:${route.color}"></div></div>
+            ${vList ? `<div class="result-voters">${vList}</div>` : ''}
+          </div>
+        `;
+      }).join('')}
+    </div>
+    <button class="btn-change" onclick="switchTab('vote')" style="margin-top:1rem">Endre stemme</button>
+  `;
+}
+
+function renderResults() {
+  const el = document.getElementById('voteResults');
+  if (!el) return;
+  const total = Object.values(voteTally).reduce((a, b) => a + b, 0);
+  if (total === 0) { el.innerHTML = '<p style="color:var(--text3);font-size:0.82rem;margin-top:1rem">Ingen stemmer ennå</p>'; return; }
+  el.innerHTML = ROUTES.filter(r => voteTally[r.id]).map(r => {
+    const count = voteTally[r.id] || 0;
+    const pct = Math.round((count / total) * 100);
+    const vList = (voters[r.id] || []).join(', ');
+    return `
+      <div class="result-bar">
+        <div class="result-header"><span class="result-name">${r.name}</span><span class="result-count">${count}</span></div>
+        <div class="result-track"><div class="result-fill" style="width:${pct}%;background:${r.color}"></div></div>
+        ${vList ? `<div class="result-voters">${vList}</div>` : ''}
+      </div>
+    `;
+  }).join('');
+}
+</script>
+</body>
+</html>
